@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nohyam.hashtag.ui.keyword.popularWorkKeywords
 import com.nohyam.hashtag.ui.sample.sampleWorks
 import com.nohyam.hashtag.ui.theme.HashTagTheme
 
@@ -32,11 +33,13 @@ fun WorkDetailScreen(
     id: Int,
     mediaType: String,
     modifier: Modifier = Modifier,
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    onEditKeywordsClick: () -> Unit = {},
+    savedSelection: List<String>? = null
 ) {
     val work = sampleWorks.find { it.id == id && it.mediaType == mediaType }
-    // 표시 전용 더미 선택 상태: 첫 키워드를 선택한 것으로 가정합니다.
-    val selected = work?.keywordVotes?.keys?.take(1).orEmpty()
+    // 개인 선택은 표시만 결정하며 작품 전체 선택 인원에는 영향을 주지 않습니다.
+    val selected = savedSelection.orEmpty()
 
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
@@ -48,7 +51,7 @@ fun WorkDetailScreen(
                 Text("작품을 찾을 수 없어요.", modifier = Modifier.padding(24.dp))
                 return@Column
             }
-            val rankedKeywords = work.keywordVotes.toList().sortedByDescending { it.second }
+            val rankedKeywords = popularWorkKeywords(work.keywordVotes)
 
             LazyColumn(
                 contentPadding = PaddingValues(24.dp),
@@ -89,8 +92,8 @@ fun WorkDetailScreen(
                     }
                 }
                 item(key = "actions") {
-                    Button(onClick = {}, modifier = Modifier.fillMaxWidth()) {
-                        Text("키워드 선택,관리")
+                    Button(onClick = onEditKeywordsClick, modifier = Modifier.fillMaxWidth()) {
+                        Text("키워드 선택·관리")
                     }
                 }
             }

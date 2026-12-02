@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.nohyam.hashtag.ui.keyword.normalizeKeywords
 import com.nohyam.hashtag.ui.theme.HashTagTheme
 import com.nohyam.hashtag.ui.sample.SampleWork
 import com.nohyam.hashtag.ui.sample.sampleWorks
@@ -63,10 +64,7 @@ fun SearchResultScreen(
     val searchText = query.trim()
     val isKeywordSearch = searchText.startsWith("#")
     val keywords = if (isKeywordSearch) {
-        searchText.split('#')
-            .map { keyword -> keyword.filterNot(Char::isWhitespace) }
-            .filter(String::isNotBlank)
-            .distinct()
+        normalizeKeywords(searchText)
     } else {
         emptyList()
     }
