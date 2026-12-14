@@ -2,17 +2,16 @@ package com.nohyam.hashtag.ui.search
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,11 +25,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -42,47 +38,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.nohyam.hashtag.ui.keyword.normalizeKeywords
+import com.nohyam.hashtag.data.model.MediaType
+import com.nohyam.hashtag.data.model.SearchWork
 import com.nohyam.hashtag.ui.theme.HashTagTheme
-import com.nohyam.hashtag.ui.sample.SampleWork
-import com.nohyam.hashtag.ui.sample.sampleWorks
+import com.nohyam.hashtag.ui.components.WorkPoster
 
-/** API 없이 화면 상태를 확인하기 위한 더미 상태입니다. */
-enum class SearchResultState { Content, Loading, Error }
-
-/** 제목 또는 #으로 구분한 키워드를 더미 데이터에서 검색하는 독립 화면. */
 @Composable
 fun SearchResultScreen(
     modifier: Modifier = Modifier,
-    initialQuery: String = "",
-    state: SearchResultState = SearchResultState.Content,
+    uiState: SearchUiState = SearchUiState(),
+    onInputChange: (String) -> Unit = {},
+    onSearch: () -> Unit = {},
+    onRemoveKeyword: (String) -> Unit = {},
     onBackClick: () -> Unit = {},
-    onWorkClick: (id: Int, mediaType: String) -> Unit = { _, _ -> }
+    onWorkClick: (SearchWork) -> Unit = {}
 ) {
-    var query by rememberSaveable(initialQuery) { mutableStateOf(initialQuery) }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val query = uiState.input
     val searchText = query.trim()
-    val isKeywordSearch = searchText.startsWith("#")
-    val keywords = if (isKeywordSearch) {
-        normalizeKeywords(searchText)
-    } else {
-        emptyList()
-    }
-    val results = when {
-        searchText.isBlank() -> emptyList()
-        isKeywordSearch && keywords.isEmpty() -> emptyList()
-        isKeywordSearch -> sampleWorks.filter { work ->
-            keywords.all { keyword -> keyword in work.keywordVotes }
-        }.sortedWith(
-            compareByDescending<SampleWork> { work ->
-                keywords.minOf { work.keywordVotes.getValue(it) }
-            }.thenByDescending { work ->
-                keywords.sumOf { work.keywordVotes.getValue(it) }
-            }
-        )
-
-        else -> sampleWorks.filter { it.title.contains(searchText, ignoreCase = true) }
-    }
+    val isKeywordSearch = uiState.mode == SearchMode.Keyword
+    val keywords = uiState.keywords
+    val results = uiState.results
+    val state = uiState.result
 
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
@@ -110,7 +87,7 @@ fun SearchResultScreen(
             }
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = onInputChange,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp, vertical = 16.dp),
@@ -119,7 +96,7 @@ fun SearchResultScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() })
+                keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide(); onSearch() })
             )
 
             LazyColumn(
@@ -138,13 +115,12 @@ fun SearchResultScreen(
                             ) {
                                 keywords.forEach { keyword ->
                                     KeywordChip(keyword = keyword, onRemove = {
-                                        query = keywords.filterNot { it == keyword }
-                                            .joinToString(" ") { "#$it" }
+                                        onRemoveKeyword(keyword)
                                     })
                                 }
                             }
                             Text(
-                                text = if (keywords.size > 1) "선택한 키워드를 모두 포함하는 작품" else "키워드와 어울리는 작품",
+                                text = "키워드 검색은 준비 중이에요.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -154,22 +130,24 @@ fun SearchResultScreen(
                 item(key = "searchResult") {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = if (isKeywordSearch || searchText.isBlank()) "검색 결과" else "‘$searchText’ 제목 검색 결과",
+                            text = if (isKeywordSearch || uiState.submittedQuery.isBlank()) "검색 결과" else "‘${uiState.submittedQuery}’ 제목 검색 결과",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = when (state) {
-                                SearchResultState.Content -> "작품 ${results.size}개 · 더미 데이터"
-                                SearchResultState.Loading -> "검색 중 · 더미 상태"
-                                SearchResultState.Error -> "검색 오류 · 더미 상태"
+                                SearchResultState.Content, SearchResultState.Empty -> "작품 ${results.size}개 · TMDB 첫 페이지"
+                                SearchResultState.Unavailable -> "키워드 검색 준비 중"
+                                SearchResultState.Idle -> "제목을 입력한 뒤 키보드 검색을 눌러 주세요."
+                                SearchResultState.Loading -> "검색 중"
+                                SearchResultState.Error -> "검색 오류"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-                if (state != SearchResultState.Content) {
+                if (state == SearchResultState.Loading || state == SearchResultState.Error) {
                     item(key = "status") {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -196,10 +174,13 @@ fun SearchResultScreen(
                                     text = if (state == SearchResultState.Loading) {
                                         "작품을 찾고 있어요. 잠시만 기다려 주세요."
                                     } else {
-                                        "검색 결과를 불러오지 못했어요.\n잠시 후 다시 시도해 주세요."
+                                        uiState.errorMessage ?: "검색 결과를 불러오지 못했어요."
                                     },
                                     style = MaterialTheme.typography.bodyLarge
                                 )
+                                if (state == SearchResultState.Error) {
+                                    TextButton(onClick = onSearch) { Text("다시 시도") }
+                                }
                             }
                         }
                     }
@@ -214,7 +195,10 @@ fun SearchResultScreen(
                         ) {
                             Text(
                                 text = when {
-                                    searchText.isBlank() -> "찾고 싶은 작품의 제목이나 #키워드를 입력해 주세요."
+                                    state == SearchResultState.Unavailable -> "키워드 데이터 연결을 준비하고 있어요. 지금은 제목으로 검색해 주세요."
+                                    searchText.isBlank() -> "찾고 싶은 작품의 제목을 입력해 주세요."
+                                    state == SearchResultState.Idle -> "키보드 검색을 눌러 제목을 검색해 주세요."
+                                    !isKeywordSearch -> "첫 페이지에 표시할 영화·TV 결과가 없어요."
                                     isKeywordSearch && keywords.isEmpty() -> "# 뒤에 키워드를 입력해 주세요."
                                     else -> "일치하는 작품이 없어요.\n다른 검색어를 입력하거나 키워드를 줄여 보세요."
                                 },
@@ -224,10 +208,10 @@ fun SearchResultScreen(
                         }
                     }
                 }
-                items(results, key = { it.id }) { work ->
-                    WorkResultCard(work = work, keywords = keywords, onClick = {
+                items(results, key = { it.key }) { work ->
+                    WorkResultCard(work = work, onClick = {
                         keyboardController?.hide()
-                        onWorkClick(work.id, work.mediaType)
+                        onWorkClick(work)
                     })
                 }
             }
@@ -277,7 +261,7 @@ private fun KeywordChip(keyword: String, onRemove: () -> Unit) {
 }
 
 @Composable
-private fun WorkResultCard(work: SampleWork, keywords: List<String>, onClick: () -> Unit) {
+private fun WorkResultCard(work: SearchWork, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
         Row(
             modifier = Modifier.padding(16.dp),
@@ -290,14 +274,9 @@ private fun WorkResultCard(work: SampleWork, keywords: List<String>, onClick: ()
                 shape = RoundedCornerShape(12.dp),
                 color = MaterialTheme.colorScheme.secondaryContainer
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "포스터\n준비 중",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
+                WorkPoster(work.posterPath, work.title, Modifier.fillMaxSize())
             }
+
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -308,17 +287,11 @@ private fun WorkResultCard(work: SampleWork, keywords: List<String>, onClick: ()
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${work.type} · ${work.year}년 ${if (work.type == "영화") "개봉" else "방영"}",
+                    text = "${work.mediaType.label} · ${work.year?.let { "${it}년" } ?: "연도 정보 없음"} ${if (work.mediaType == MediaType.MOVIE) "개봉" else "방영"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                keywords.forEach { keyword ->
-                    Text(
-                        text = "#$keyword · ${work.keywordVotes.getValue(keyword)}명 선택",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+
             }
         }
     }
@@ -327,13 +300,13 @@ private fun WorkResultCard(work: SampleWork, keywords: List<String>, onClick: ()
 @Preview(showBackground = true, name = "제목 검색")
 @Composable
 private fun TitleSearchPreview() {
-    HashTagTheme(dynamicColor = false) { SearchResultScreen(initialQuery = "우리") }
+    HashTagTheme(dynamicColor = false) { SearchResultScreen(uiState = SearchUiState(input = "우리")) }
 }
 
 @Preview(showBackground = true, name = "키워드 AND 검색")
 @Composable
 private fun KeywordSearchPreview() {
-    HashTagTheme(dynamicColor = false) { SearchResultScreen(initialQuery = "#반전 #몰입감") }
+    HashTagTheme(dynamicColor = false) { SearchResultScreen(uiState = inputSearchState("#반전 #몰입감")) }
 }
 
 @Preview(showBackground = true, name = "키워드 검색 · 다크")
@@ -342,20 +315,20 @@ private fun DarkKeywordSearchPreview() {
     HashTagTheme(
         darkTheme = true,
         dynamicColor = false
-    ) { SearchResultScreen(initialQuery = "#힐링") }
+    ) { SearchResultScreen(uiState = inputSearchState("#힐링")) }
 }
 
 @Preview(showBackground = true, name = "검색 결과 없음")
 @Composable
 private fun EmptySearchPreview() {
-    HashTagTheme(dynamicColor = false) { SearchResultScreen(initialQuery = "#없는키워드") }
+    HashTagTheme(dynamicColor = false) { SearchResultScreen(uiState = inputSearchState("#없는키워드")) }
 }
 
 @Preview(showBackground = true, name = "검색 중")
 @Composable
 private fun LoadingSearchPreview() {
     HashTagTheme(dynamicColor = false) {
-        SearchResultScreen(initialQuery = "#반전 #몰입감", state = SearchResultState.Loading)
+        SearchResultScreen(uiState = SearchUiState(input = "우리", submittedQuery = "우리", result = SearchResultState.Loading))
     }
 }
 
@@ -363,6 +336,6 @@ private fun LoadingSearchPreview() {
 @Composable
 private fun ErrorSearchPreview() {
     HashTagTheme(dynamicColor = false) {
-        SearchResultScreen(initialQuery = "우리", state = SearchResultState.Error)
+        SearchResultScreen(uiState = SearchUiState(input = "우리", submittedQuery = "우리", result = SearchResultState.Error))
     }
 }

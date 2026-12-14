@@ -1,6 +1,6 @@
 package com.nohyam.hashtag.ui.keyword
 
-/** 해당 작품의 고정 더미 집계만 사용합니다. 전역·개인 선택 목록을 합치지 않습니다. */
+/** 전달받은 해당 작품의 집계만 사용합니다. 전역·개인 선택 목록을 합치지 않습니다. */
 internal fun popularWorkKeywords(keywordVotes: Map<String, Int>): List<Pair<String, Int>> =
     keywordVotes.filterValues { it > 0 }.toList().sortedByDescending { it.second }
 
@@ -14,6 +14,11 @@ internal fun normalizeKeywords(input: String): List<String> =
 internal fun normalizeKeywords(inputs: Collection<String>): List<String> =
     inputs.flatMap { normalizeKeywords(it) }.distinct()
 
+/**
+ * 서버 연동 시 사용자별 KST 자정 경계와 생성 횟수는 서버에서 원자적으로 검증합니다.
+ * 생성자 자신의 선택도 집계에 포함하고, 키워드 검색은 모든 키워드의 AND 조건입니다.
+ * 이 함수는 날짜 이력·사용자 인증·저장·집계를 대신하지 않습니다.
+ */
 /** 입력 형식은 거부하지 않고 정규화된 고유 이름으로 정책을 검사합니다. 원본은 변경하지 않습니다. */
 internal fun keywordSaveError(
     selected: List<String>,

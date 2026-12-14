@@ -1,9 +1,21 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.ksp)
 }
+
+val localSecrets = Properties().apply {
+    val file = rootProject.file("secrets.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val tmdbToken = providers.environmentVariable("TMDB_READ_ACCESS_TOKEN")
+    .orElse(localSecrets.getProperty("TMDB_READ_ACCESS_TOKEN", "")).get().trim()
+// Escape without printing the credential, including in Gradle diagnostics.
+val tokenLiteral = "\"" + tmdbToken.replace("\\", "\\\\").replace("\"", "\\\"")
+    .replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t") + "\""
 
 android {
     namespace = "com.nohyam.hashtag"
@@ -19,6 +31,7 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "TMDB_READ_ACCESS_TOKEN", tokenLiteral)
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -36,10 +49,21 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.gson)
+    implementation(libs.okhttp)
+    implementation(libs.androidx.hilt.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.ktx)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockwebserver)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(platform(libs.androidx.compose.bom))

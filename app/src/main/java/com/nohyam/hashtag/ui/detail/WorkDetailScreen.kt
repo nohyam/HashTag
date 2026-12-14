@@ -1,7 +1,6 @@
 package com.nohyam.hashtag.ui.detail
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,8 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import com.nohyam.hashtag.ui.components.WorkPoster
+import com.nohyam.hashtag.data.model.MediaType
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -24,35 +25,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.nohyam.hashtag.ui.keyword.popularWorkKeywords
-import com.nohyam.hashtag.ui.sample.sampleWorks
 import com.nohyam.hashtag.ui.theme.HashTagTheme
 
 @Composable
 fun WorkDetailScreen(
-    id: Int,
-    mediaType: String,
+    state: DetailUiState,
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
-    onEditKeywordsClick: () -> Unit = {},
-    savedSelection: List<String>? = null
+    onRetry: () -> Unit = {}
 ) {
-    val work = sampleWorks.find { it.id == id && it.mediaType == mediaType }
-    // 개인 선택은 표시만 결정하며 작품 전체 선택 인원에는 영향을 주지 않습니다.
-    val selected = savedSelection.orEmpty()
-
     Scaffold(modifier = modifier.fillMaxSize()) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = onBackClick) { Text("‹ 뒤로 가기") }
                 Text("작품 상세", style = MaterialTheme.typography.titleLarge)
             }
-            if (work == null) {
-                Text("작품을 찾을 수 없어요.", modifier = Modifier.padding(24.dp))
+            if (state !is DetailUiState.Content) {
+                Column(Modifier.fillMaxWidth().padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    when (state) {
+                        DetailUiState.Loading -> { CircularProgressIndicator(); Text("작품 정보를 불러오는 중이에요.") }
+                        DetailUiState.NotFound -> Text("작품을 찾을 수 없어요.")
+                        is DetailUiState.Error -> {
+                            Text(state.message)
+                            if (state.canRetry) Button(onClick = onRetry) { Text("다시 시도") }
+                        }
+                        is DetailUiState.Content -> Unit
+                    }
+                }
                 return@Column
             }
-            val rankedKeywords = popularWorkKeywords(work.keywordVotes)
-
+            val work = state.work
             LazyColumn(
                 contentPadding = PaddingValues(24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -64,52 +68,43 @@ fun WorkDetailScreen(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer
                         ) {
-                            Box(contentAlignment = Alignment.Center) { Text("포스터 준비 중") }
+                            WorkPoster(work.posterPath, work.title, Modifier.fillMaxSize())
                         }
                         Text(work.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("${work.type} · ${work.year}년 ${if (mediaType == "movie") "개봉" else "방영"}")
-                        Text("작품 정보와 선택 인원은 더미 데이터입니다.", style = MaterialTheme.typography.bodySmall)
+                        Text("${work.mediaType.label} · ${work.year?.let { "${it}년" } ?: "연도 정보 없음"} ${if (work.mediaType == MediaType.MOVIE) "개봉" else "첫 방영"}")
+                        Text("작품 정보: TMDB", style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 item(key = "synopsis") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("줄거리", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(work.synopsis, style = MaterialTheme.typography.bodyLarge)
+                        Text(work.overview ?: "등록된 줄거리가 없어요.", style = MaterialTheme.typography.bodyLarge)
                     }
                 }
                 item(key = "heading") {
-                    Text("작품 키워드 · 선택 인원순", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                items(rankedKeywords, key = { it.first }) { (keyword, count) ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (keyword in selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("#$keyword", style = MaterialTheme.typography.titleMedium)
-                            Text("${count}명 선택${if (keyword in selected) " · ✓ 내가 선택함" else ""}")
-                        }
-                    }
+                    Text("작품 키워드", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("키워드 데이터 연결을 준비하고 있어요.")
                 }
                 item(key = "actions") {
-                    Button(onClick = onEditKeywordsClick, modifier = Modifier.fillMaxWidth()) {
-                        Text("키워드 선택·관리")
+                    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                        Text("키워드 선택·관리 · 준비 중")
                     }
                 }
+
             }
         }
     }
 
 }
 
-@Preview(showBackground = true, name = "영화 상세")
+@Preview(showBackground = true, name = "상세 로딩")
 @Composable
 private fun MovieDetailPreview() {
-    HashTagTheme(dynamicColor = false) { WorkDetailScreen(id = 1, mediaType = "movie") }
+    HashTagTheme(dynamicColor = false) { WorkDetailScreen(state = DetailUiState.Loading) }
 }
 
-@Preview(showBackground = true, name = "드라마 상세 · 다크")
+@Preview(showBackground = true, name = "작품 없음 · 다크")
 @Composable
 private fun DramaDetailPreview() {
-    HashTagTheme(darkTheme = true, dynamicColor = false) { WorkDetailScreen(id = 4, mediaType = "tv") }
+    HashTagTheme(darkTheme = true, dynamicColor = false) { WorkDetailScreen(state = DetailUiState.NotFound) }
 }
