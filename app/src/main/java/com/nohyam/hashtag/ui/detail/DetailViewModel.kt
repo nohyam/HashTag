@@ -15,7 +15,8 @@ import retrofit2.HttpException
 import javax.inject.Inject
 
 @HiltViewModel
-class DetailViewModel @Inject constructor(private val repository: WorkDetailRepository) : ViewModel() {
+class DetailViewModel @Inject constructor(private val repository: WorkDetailRepository) :
+    ViewModel() {
     private val state = MutableStateFlow<DetailUiState>(DetailUiState.Loading)
     val uiState = state.asStateFlow()
     private var currentKey: Pair<String, Int>? = null
@@ -52,9 +53,19 @@ class DetailViewModel @Inject constructor(private val repository: WorkDetailRepo
             } catch (error: Exception) {
                 if (number == requestNumber) state.value = when {
                     error is HttpException && error.code() == 404 -> DetailUiState.NotFound
-                    error is MissingTmdbTokenException -> DetailUiState.Error("TMDB 인증 설정 후 앱을 다시 빌드해 주세요.", false)
+                    error is MissingTmdbTokenException -> DetailUiState.Error(
+                        "TMDB 인증 설정 후 앱을 다시 빌드해 주세요.",
+                        false
+                    )
+
                     error is HttpException && error.code() in listOf(401, 403) ->
                         DetailUiState.Error("TMDB 인증 설정을 확인해 주세요.", false)
+
+                    error is HttpException && error.code() == 500 ->
+                        DetailUiState.Error(
+                            "서버에 문제가 발생했어요. 잠시 후 다시 시도해 주세요."
+                        )
+
                     else -> DetailUiState.Error("작품 정보를 불러오지 못했어요. 다시 시도해 주세요.")
                 }
             }
